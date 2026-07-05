@@ -8,7 +8,7 @@ Provide a skeptical code review for the given pull request. This is a heavier, m
 
 To do this, follow these steps precisely:
 
-1. Use a Haiku agent to check if the pull request (a) is closed, (b) is a draft, (c) is an automated pull request (eg. dependabot), or (d) already has a code review from you from earlier. If so, do not proceed. Do NOT skip a PR because it looks simple or obviously fine — agent-authored PRs are built to look that way; "simple and obviously ok" is not a skip reason for this skill.
+1. Use a Haiku agent to check if the pull request (a) is closed, (b) is a draft, (c) is an automated pull request (eg. dependabot), or (d) already has a code review from you from earlier. If so, do not proceed. Do NOT skip a PR because it looks simple or obviously fine — agent-authored PRs are built to look that way; "simple and obviously ok" is not a skip reason for this skill. Also have this agent capture, for use in step 9, the PR author's login (`gh pr view <n> --repo <owner/repo> --json author`) and the current authenticated user (`gh api user --jq .login`) — you need both to decide whether the PR is someone else's.
 2. Use another Haiku agent to give you a list of file paths to (but not the contents of) any relevant CLAUDE.md files from the codebase: the root CLAUDE.md file (if one exists), as well as any CLAUDE.md files in the directories whose files the pull request modified, plus any `.claude/rules/*.md` (or similarly named doctrine dir) referenced from CLAUDE.md.
 3. Use a Haiku agent to view the pull request, and ask the agent to return a summary of the change.
 4. Then, launch 9 parallel agents to independently review the change. Use Sonnet by default; for PRs in `sureadhere/platform` or other v4-swarm work, use Opus instead (the no-Sonnet rule for that project applies to review fan-outs too). The agents should do the following, then return a list of issues and the reason each issue was flagged (eg. CLAUDE.md adherence, bug, historical git context, unverified claim, inverted precedent, gamed gate, dangling reference, undisclosed change):
@@ -30,9 +30,18 @@ To do this, follow these steps precisely:
    e. 100: Absolutely certain. The agent double checked the issue, and confirmed that it is definitely a real issue, that will happen frequently in practice. The evidence directly confirms this.
 7. Bucket the surviving issues by score: drop anything below 50, report 50-74 as nits, and 75+ as blockers (this matches the rubric — 50 means "verified real but minor", 75 means "verified and important"). Note which agent/step surfaced each surviving issue.
 8. Use a Haiku agent to repeat the eligibility check from #1, to make sure that the pull request is still eligible for code review.
-9. Finally, use the gh bash command to comment back on the pull request with the result. When writing your comment, keep in mind to:
+9. Finally, deliver the result on the pull request via `gh`. Pick the delivery mechanism based on the outcome and authorship (compare the PR author's login with the current authenticated user, both captured in step 1):
+   - **Clean review (no surviving issues) on someone else's PR:** submit a formal GitHub **approval**, not a plain comment — `gh pr review <n> --repo <owner/repo> --approve --body-file <file>`. An approval is the signal here; do not settle for a "No issues found" comment that leaves the PR's review status untouched.
+   - **Clean review on your own PR** (GitHub forbids self-approval): post the same "No issues found" body as a plain comment (`gh pr comment <n> --repo <owner/repo> --body-file <file>`).
+   - **Blockers found (75+) on someone else's PR:** submit a **request-changes** review — `gh pr review <n> --repo <owner/repo> --request-changes --body-file <file>`. Blockers are the signal to block the merge, so don't downgrade to a plain comment.
+   - **Only nits found (50-74, no blockers) on someone else's PR:** submit a review with the **COMMENT** event — `gh pr review <n> --repo <owner/repo> --comment --body-file <file>` — non-blocking findings don't warrant request-changes.
+   - **Issues found on your own PR** (GitHub forbids self approve/request-changes): post the findings as a plain comment (`gh pr comment <n> --repo <owner/repo> --body-file <file>`), regardless of severity.
+   - Before submitting any formal review (approve or request-changes), show the draft body to the user and get a quick go-ahead — this is a standing preference; a plain COMMENT review or comment can go out without that gate.
+   - Use `--body-file` with a written-out file rather than inlining the body, so the markdown (and the full-sha permalinks) survive shell quoting.
+
+   When writing your comment/body, keep in mind to:
    a. Keep your output brief
-   b. Avoid emojis
+   b. Avoid emojis (the `🤖 Generated with…` trailer is fine)
    c. Link and cite relevant code, files, and URLs
    d. End with an explicit merge / don't-merge call
 
@@ -86,7 +95,7 @@ Found 3 issues:
 
 ---
 
-- Or, if you found no issues:
+- Or, if you found no issues, use this body — submitted as an **approval** on someone else's PR (per step 9), or as a plain comment on your own:
 
 ---
 
